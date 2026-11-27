@@ -11,8 +11,7 @@ import os
 import cv2
 import numpy as np
 
-from .labels import COCO_TO_CITYSCAPES, IGNORE
-
+from .labels import COCO_TO_CITYSCAPES, IGNORE, label_id
 
 class SegFormerSegmenter:
     def __init__(self, model='nvidia/segformer-b2-finetuned-cityscapes-1024-1024',
@@ -83,10 +82,75 @@ class YoloSegmenter:
             out[m] = lab
         return out
 
+class Sam3Segmenter:
+    # Conceptos visibles en el recorrido y su equivalencia en Cityscapes
+    PROMPTS = (
+        ('building', 'building'), ('grass', 'terrain'), ('paved path', 'road'),
+        ('sidewalk', 'sidewalk'), ('tree', 'vegetation'), ('bush', 'vegetation'),
+        ('fence', 'fence'), ('car', 'car'), ('person', 'person'),
+        ('traffic sign', 'traffic sign'),
+    )
+
+    def __init__(self, model='facebook/sam3', device='cuda', conf=0.5):
+        import torch
+        from transformers import Sam3Model, Sam3Processor
+
+        self.torch = torch
+        self.device = torch.device(device)
+        if self.device.type == 'cuda' and not torch.cuda.is_available():
+            raise RuntimeError('SAM 3 requiere que Docker tenga acceso a la GPU NVIDIA.')
+        self.dtype = torch.float32
+        if self.device.type == 'cuda':
+            with torch.cuda.device(self.device):
+                if torch.cuda.is_bf16_supported():
+                    self.dtype = torch.bfloat16
+        self.conf = conf
+        self.processor = Sam3Processor.from_pretrained(model, local_files_only=True)
+        self.model = Sam3Model.from_pretrained(
+            model, dtype=self.dtype, local_files_only=True).to(self.device).eval()
+        self.prompts = []
+        with torch.inference_mode():
+            for prompt, name in self.PROMPTS:
+                tokens = self.processor(text=prompt, return_tensors='pt').to(self.device)
+                text_features = self.model.get_text_features(
+                    input_ids=tokens.input_ids, attention_mask=tokens.attention_mask,
+                    return_dict=True,
+                ).pooler_output
+                self.prompts.append((label_id(name), text_features, tokens.attention_mask))
+
+    def __call__(self, bgr: np.ndarray) -> np.ndarray:
+        from PIL import Image
+
+        h, w = bgr.shape[:2]
+        rgb = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+        torch = self.torch
+        labels = torch.full((h, w), IGNORE, dtype=torch.uint8, device=self.device)
+        best_scores = torch.full((h, w), -1.0, device=self.device)
+        with torch.inference_mode():
+            image = self.processor(images=rgb, return_tensors='pt')
+            pixels = image.pixel_values.to(device=self.device, dtype=self.dtype)
+            # La misma representación de la imagen sirve para todos los conceptos.
+            features = self.model.get_vision_features(pixel_values=pixels)
+            for label, text_features, attention_mask in self.prompts:
+                outputs = self.model(
+                    vision_embeds=features, text_embeds=text_features, attention_mask=attention_mask,
+                )
+                result = self.processor.post_process_instance_segmentation(
+                    outputs, threshold=self.conf, mask_threshold=0.5,
+                    target_sizes=[(h, w)],
+                )[0]
+                for mask, score in zip(result['masks'], result['scores']):
+                    better = mask.bool() & (score.float() > best_scores)
+                    best_scores[better] = score.float()
+                    labels[better] = label
+
+        return labels.cpu().numpy()
 
 def build_segmenter(backend: str, **kw):
     if backend == 'segformer':
         return SegFormerSegmenter(**kw)
     if backend == 'yolo':
         return YoloSegmenter(**kw)
+    if backend == 'sam3':
+            return Sam3Segmenter(**kw)
     raise ValueError(f'backend desconocido: {backend}')
