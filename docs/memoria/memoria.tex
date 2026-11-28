@@ -77,7 +77,7 @@
 \thispagestyle{firstpage}
 
 \begin{abstract}
-Presentamos un sistema en ROS~2 que construye mapas semánticos 3D de entornos urbanos a partir de un LiDAR, una IMU y tres cámaras ojo de pez del Oxford Spires Dataset. La odometría LiDAR-inercial RKO-LIO proporciona la trayectoria; un modelo de segmentación preentrenado (SegFormer, Cityscapes) etiqueta las imágenes en la GPU; cada punto del LiDAR se proyecta sobre la cámara que lo ve con menos distorsión mediante el modelo equidistante calibrado, y las etiquetas se fusionan en un mapa voxelizado con votación bayesiana. Sobre la secuencia Keble College~01 (289\,m, 5\,min), la odometría obtiene un ATE de 11,2\,cm frente a la trayectoria de referencia del dataset, y el mapa resultante (2,8\,M voxels de 15\,cm) queda etiquetado en su totalidad con una confianza media del 95,5\,\%. La comparación con YOLO11-seg muestra que la detección de objetos solo cubre el 0,6\,\% del mapa, lo que justifica la segmentación densa. Todo el sistema se reproduce con un único comando en el contenedor Docker de la asignatura.
+Presentamos un sistema en ROS~2 que construye mapas semánticos 3D de entornos urbanos a partir de un LiDAR, una IMU y tres cámaras ojo de pez del Oxford Spires Dataset. La odometría LiDAR-inercial RKO-LIO proporciona la trayectoria; un modelo de segmentación preentrenado (SegFormer, Cityscapes) etiqueta las imágenes en la GPU; cada punto del LiDAR se proyecta sobre la cámara que lo ve con menos distorsión mediante el modelo equidistante calibrado, y las etiquetas se fusionan en un mapa voxelizado con votación bayesiana. Sobre la secuencia Keble College~01 (289\,m, 5\,min), la odometría obtiene un ATE de 11,2\,cm frente a la trayectoria de referencia del dataset, y el mapa resultante (2,8\,M voxels de 15\,cm) queda etiquetado en su totalidad con una confianza media del 95,5\,\%. La comparación de tres modelos muestra que YOLO11-seg solo etiqueta el 0,6\,\% del mapa, mientras que SAM~3, guiado por texto, produce el mapa más limpio (confianza media del 98,4\,\%) a costa de ser unas 17 veces más lento que SegFormer, lejos del tiempo real. Todo el sistema se reproduce con un único comando en el contenedor Docker de la asignatura.
 \end{abstract}
 
 %==========================================================
@@ -100,7 +100,7 @@ Las contribuciones de este trabajo son:
 \begin{enumerate}[noitemsep]
   \item Un \emph{pipeline} modular en ROS~2 (tres nodos propios más RKO-LIO) que proyecta las etiquetas 2D de tres cámaras ojo de pez sobre el LiDAR y las fusiona en un mapa voxelizado en tiempo real.
   \item Una evaluación cuantitativa sobre la secuencia Keble College~01: precisión de la odometría frente a la referencia del OSD, composición y confianza del mapa semántico, y tiempos de cómputo por nodo.
-  \item Una comparación entre segmentación semántica densa (SegFormer) y segmentación de instancias de objetos (YOLO11-seg) para este problema.
+  \item Una comparación de tres familias de modelos para este problema: segmentación semántica densa (SegFormer), segmentación de instancias de objetos (YOLO11-seg) y segmentación de vocabulario abierto guiada por texto (SAM~3).
   \item Un entorno reproducible con un único comando sobre el contenedor Docker de la asignatura con soporte de GPU.
 \end{enumerate}
 
@@ -148,7 +148,7 @@ La literatura deja cuatro retos que este proyecto aborda en su versión acotada:
   \item \textbf{Evaluación sin anotación semántica 3D}, que obliga a definir un protocolo propio basado en indicadores internos, inspección cualitativa y comparación entre modelos.
 \end{enumerate}
 
-Este trabajo propone un \emph{pipeline} modular en ROS~2 que combina RKO-LIO, segmentación 2D con modelos preentrenados (SegFormer como opción principal y YOLO11-seg como alternativa) y proyección con fusión probabilística sobre un mapa voxelizado, evaluado sobre el OSD.
+Este trabajo propone un \emph{pipeline} modular en ROS~2 que combina RKO-LIO, segmentación 2D con modelos preentrenados intercambiables (SegFormer como opción principal en tiempo real, YOLO11-seg y SAM~3 como alternativas) y proyección con fusión probabilística sobre un mapa voxelizado, evaluado sobre el OSD.
 
 %==========================================================
 \section{Arquitectura del Sistema}
@@ -166,7 +166,7 @@ Este trabajo propone un \emph{pipeline} modular en ROS~2 que combina RKO-LIO, se
 ]
 \node[ext] (bag)  at (0,0)     {\textbf{rosbag2 play}\\(\texttt{-{}-clock})};
 \node[ext] (lio)  at (6.2,2.6) {\textbf{rko\_lio}\\\texttt{online\_node}};
-\node[own] (seg)  at (6.2,-2.6){\textbf{segmentation\_node}\\SegFormer / YOLO (GPU)};
+\node[own] (seg)  at (6.2,-2.6){\textbf{segmentation\_node}\\SegFormer / YOLO / SAM 3};
 \node[own] (proj) at (11.6,0)  {\textbf{cloud\_projector}\\LiDAR $\rightarrow$ píxel};
 \node[own] (map)  at (18.4,0)  {\textbf{semantic\_mapper}\\voxels + votación};
 \node[ext] (out)  at (18.4,2.6){\texttt{semantic\_map.ply}\\\texttt{stats.json}, \texttt{trajectory.csv}};
@@ -227,7 +227,7 @@ El repositorio sigue la convención de ROS~2 de separar código y configuración
   \item \texttt{semantic\_mapping\_bringup}: el \emph{launch} que arranca el sistema completo, los parámetros (\texttt{params.yaml}), la calibración del OSD, la configuración de RKO-LIO y la de RViz.
 \end{itemize}
 
-El despliegue usa dos imágenes Docker apiladas: la imagen normalizada de la asignatura (ROS~2 Jazzy y RKO-LIO), sin modificar, y encima una capa del proyecto con PyTorch~2.7 (CUDA~12.8), los modelos y sus pesos ya descargados. El script \texttt{run.sh} construye las imágenes, arranca el contenedor con GPU mediante \texttt{docker compose}, compila el espacio de trabajo y lanza el experimento completo, que se cierra solo al terminar el bag y deja los resultados en \texttt{output/}. Los argumentos se pasan al \emph{launch}: \texttt{./run.sh mode:=color} ejecuta solo la coloración de la nube y \texttt{./run.sh backend:=yolo} cambia el modelo de segmentación.
+El despliegue usa dos imágenes Docker apiladas: la imagen normalizada de la asignatura (ROS~2 Jazzy y RKO-LIO), sin modificar, y encima una capa del proyecto con PyTorch~2.7 (CUDA~12.8), los modelos y sus pesos ya descargados. El script \texttt{run.sh} construye las imágenes, arranca el contenedor con GPU mediante \texttt{docker compose}, compila el espacio de trabajo y lanza el experimento completo, que se cierra solo al terminar el bag y deja los resultados en \texttt{output/}. Los argumentos se pasan al \emph{launch}: \texttt{./run.sh mode:=color} ejecuta solo la coloración de la nube y \texttt{./run.sh backend:=yolo} o \texttt{backend:=sam3} cambian el modelo de segmentación. SAM~3 usa una etapa propia de la imagen (Transformers~5.0), y sus pesos, de acceso restringido, se montan desde una caché local de solo lectura en lugar de incluirse en la imagen o en el repositorio. El script \texttt{run\_comparativa.sh} ejecuta los tres modelos con la misma configuración y genera la comparativa.
 
 %==========================================================
 \section{Metodología e Implementación}
@@ -264,6 +264,30 @@ RKO-LIO se ejecuta en modo \emph{online} con la configuración oficial de sus au
 El backend principal es SegFormer-B2 preentrenado en Cityscapes~\cite{xie2021segformer,cordts2016cityscapes}, cuyas 19 clases cubren las categorías que pide el proyecto. Para cumplir el tiempo real, el nodo aplica tres medidas: (i) decodifica cada JPEG directamente a media resolución (720$\times$540), lo que reduce la decodificación de 10,3 a 4,7\,ms por imagen; (ii) agrupa las imágenes pendientes de las tres cámaras en un único lote de GPU en precisión FP16; y (iii) publica el mapa de etiquetas a esa resolución, con el mismo \emph{timestamp} que la imagen original, para que el proyector lo asocie sin ambigüedad.
 
 Como alternativa se implementa YOLO11-seg~\cite{jocher2024yolo11}. Sus máscaras de instancia se pintan en orden creciente de confianza y sus clases COCO se traducen al espacio de Cityscapes (\emph{person}, \emph{car}, \emph{truck}, \emph{bus}, \emph{train}, \emph{motorcycle}, \emph{bicycle}, \emph{traffic light} y \emph{stop sign}). El resto de píxeles queda sin etiqueta.
+
+El tercer backend es SAM~3~\cite{carion2025sam3}, que segmenta todas las instancias de un concepto descrito con una frase. Se definen diez conceptos presentes en la escena y se traducen a las clases de Cityscapes (Tabla~\ref{tab:prompts}). Las características de texto de cada concepto se calculan una sola vez al iniciar el nodo, y las de cada imagen una sola vez por imagen; solo el decodificador se ejecuta para cada concepto. Se conservan las máscaras con puntuación superior a 0,5 y, si varias se solapan, cada píxel toma el concepto de mayor puntuación. A diferencia de SegFormer, que asigna obligatoriamente una de las 19 clases a cada píxel, los píxeles que no corresponden a ningún concepto con suficiente confianza quedan sin etiqueta.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Concepto (texto)} & \textbf{Clase asignada} \\
+\midrule
+\emph{building} & edificio \\
+\emph{grass} & terreno \\
+\emph{paved path} & calzada \\
+\emph{sidewalk} & acera \\
+\emph{tree}, \emph{bush} & vegetación \\
+\emph{fence} & valla \\
+\emph{car} & coche \\
+\emph{person} & persona (filtrada) \\
+\emph{traffic sign} & señal \\
+\bottomrule
+\end{tabular}
+\caption{Conceptos de texto usados con SAM~3 y su correspondencia con las clases de Cityscapes.}
+\label{tab:prompts}
+\end{table}
 
 \subsection{Proyección del LiDAR sobre las cámaras}
 
@@ -312,6 +336,7 @@ Nubes de 2,9\,MB perdidas en DDS & Perfil Fast DDS con memoria compartida \\
 Argumentos de \emph{launch} de RKO-LIO ignorados o en conflicto & Parámetros en su YAML; \emph{include} en \texttt{GroupAction} con ámbito propio \\
 Proyector al límite (90\,ms/barrido) & Decodificación JPEG a media resolución \\
 Segmentación a 10\,img/s & Lotes multicámara en GPU (19,5\,img/s) \\
+Pesos de SAM~3 de acceso restringido & Caché local montada en solo lectura; etapa Docker propia \\
 \bottomrule
 \end{tabular}
 \caption{Principales problemas encontrados durante la integración.}
@@ -325,6 +350,8 @@ Segmentación a 10\,img/s & Lotes multicámara en GPU (19,5\,img/s) \\
 \subsection{Protocolo experimental}
 
 Todos los experimentos se ejecutaron sobre la secuencia completa, reproducida en tiempo real, en un portátil con GPU NVIDIA RTX 5070 Laptop, Docker Desktop y WSL2. Se realizaron cinco ejecuciones: una en modo color (sin segmentación), tres en modo semántico con SegFormer, correspondientes a sucesivas optimizaciones del rendimiento, y una con YOLO11-seg. Salvo que se indique lo contrario, los resultados semánticos corresponden a la última ejecución con SegFormer.
+
+Para comparar los tres modelos de segmentación se repitieron las ejecuciones de SegFormer, YOLO11-seg y SAM~3 reproduciendo el bag al 5\,\% de su velocidad (\texttt{rate:=0.05}), es decir, unos 100 minutos por ejecución. Así ningún modelo pierde datos por falta de tiempo y la comparación de calidad es justa. Las velocidades de esta comparación miden el procesamiento imagen a imagen; el rendimiento en tiempo real se analiza por separado.
 
 \subsection{Validación de la calibración}
 
@@ -356,13 +383,18 @@ SegFormer v1  & 11,5 & 36,7 & 4,1 & 9,8 \\
 SegFormer v2  & 11,5 & 36,7 & 4,0 & 9,8 \\
 SegFormer v3  & \textbf{11,2} & \textbf{32,0} & 4,1 & \textbf{9,7} \\
 YOLO11-seg    & 11,9 & 36,3 & 3,9 & 9,8 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Comparativa de modelos (bag al 5\,\% de velocidad)}} \\
+SegFormer     & 11,5 & 36,7 & 4,1 & 9,8 \\
+YOLO11-seg    & 11,5 & 36,7 & 4,1 & 9,8 \\
+SAM~3         & 12,4 & 36,1 & 4,1 & 10,6 \\
 \bottomrule
 \end{tabular}
 \caption{Error de la odometría frente a la referencia del OSD, en centímetros, sobre un recorrido de 289\,m.}
 \label{tab:ate}
 \end{table}
 
-La Tabla~\ref{tab:ate} y la Figura~\ref{fig:ate} muestran los resultados. El ATE es de 11,2\,cm en un recorrido de 289\,m, con un error vertical de solo 4\,cm y un error al final del recorrido de 8\,cm; el RPE medio sobre tramos de 10\,m es de 9,7\,cm (0,97\,\%). El error es muy estable entre ejecuciones (11,2--11,9\,cm), lo que indica que la carga computacional de la segmentación no degrada la odometría. El error se mantiene acotado a lo largo de todo el recorrido, sin la deriva creciente típica de la odometría: el máximo (32\,cm) es puntual, en torno a los 190\,m. La alineación revela además que el sistema \texttt{odom} de RKO-LIO está girado unos 8$^\circ$ respecto a la vertical, porque la configuración usada no incluye fase de inicialización con la gravedad. Esto no afecta a la consistencia del mapa, solo a su orientación, y se corrige al expresarlo en el sistema de la referencia (Figura~\ref{fig:mapas}).
+La Tabla~\ref{tab:ate} y la Figura~\ref{fig:ate} muestran los resultados. El ATE es de 11,2\,cm en un recorrido de 289\,m, con un error vertical de solo 4\,cm y un error al final del recorrido de 8\,cm; el RPE medio sobre tramos de 10\,m es de 9,7\,cm (0,97\,\%). El error es muy estable entre las ocho ejecuciones (11,2--12,4\,cm), lo que indica que la carga computacional de la segmentación no degrada la odometría. Reproduciendo el bag lentamente, las ejecuciones con SegFormer y YOLO dan trayectorias idénticas: sin pérdida de mensajes, RKO-LIO es determinista. El error se mantiene acotado a lo largo de todo el recorrido, sin la deriva creciente típica de la odometría: el máximo (32\,cm) es puntual, en torno a los 190\,m. La alineación revela además que el sistema \texttt{odom} de RKO-LIO está girado unos 8$^\circ$ respecto a la vertical, porque la configuración usada no incluye fase de inicialización con la gravedad. Esto no afecta a la consistencia del mapa, solo a su orientación, y se corrige al expresarlo en el sistema de la referencia (Figura~\ref{fig:mapas}).
 
 \begin{figure*}[t]
 \centering
@@ -386,7 +418,7 @@ El corte vertical de la Figura~\ref{fig:corte} confirma la calidad geométrica: 
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.92\textwidth]{figuras/corte.pdf}
+\includegraphics[width=0.92\textwidth]{figuras/corte.png}
 \caption{Corte vertical del mapa semántico (franja de 3\,m por el centro del patio): fachadas (edificio), caminos (calzada) y césped (terreno).}
 \label{fig:corte}
 \end{figure*}
@@ -416,35 +448,38 @@ Total      & 2\,768\,995 & 100 & 0,955 \\
 \label{tab:clases}
 \end{table}
 
-\subsection{Segmentación densa frente a detección de objetos}
+\subsection{Comparación de modelos de segmentación}
 
-La Tabla~\ref{tab:backends} y la Figura~\ref{fig:yolo} comparan SegFormer con YOLO11-seg. YOLO solo etiqueta el 0,6\,\% del mapa, porque las clases de escena (edificio, vegetación, calzada) no existen en COCO. Detecta los mismos dos coches que SegFormer, con incluso más voxels por sus máscaras de instancia, pero también produce un falso positivo de clase \emph{train} de unos 2\,600 voxels a lo largo de una fachada. Además es más lento en este sistema, porque las máscaras se calculan a alta resolución y las imágenes se procesan de una en una, y por ello solo se integra la mitad de los barridos. La Figura~\ref{fig:clases} muestra la distribución completa de clases de ambos modelos.
+La Tabla~\ref{tab:backends} y la Figura~\ref{fig:modelos} comparan los tres modelos sobre la secuencia completa reproducida al 5\,\% de velocidad.
 
 \begin{table}[t]
 \centering
 \small
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lrr@{}}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
 \toprule
- & \textbf{SegFormer} & \textbf{YOLO11-seg} \\
+ & \textbf{SegFormer} & \textbf{YOLO11} & \textbf{SAM~3} \\
 \midrule
-Voxels etiquetados    & 100\,\% & 0,6\,\% \\
-Clases presentes      & 15 & 5 \\
-Voxels de coche       & 7\,957 & 10\,229 \\
-Falsos \emph{train}   & 524 & 2\,598 \\
-Velocidad de segmentación   & 19,5\,img/s & 8,0\,img/s \\
-Barridos integrados   & 2\,535 & 1\,493 \\
+Voxels etiquetados     & 100\,\% & 0,7\,\% & 96,2\,\% \\
+Confianza media        & 95,5\,\% & 97,5\,\% & 98,4\,\% \\
+Clases presentes       & 15 & 6 & 8 \\
+Voxels de coche        & 9\,018 & 16\,135 & 7\,487 \\
+Falsos \emph{train}    & 776 & 2\,608 & 0 \\
+Voxels de señal        & 29 & 0 & 125 \\
+Imágenes procesadas    & 5\,998 & 5\,987 & 3\,241 \\
+Velocidad (img/s)      & 8,9 & 8,5 & 0,54 \\
+Barridos integrados    & 3\,003 & 3\,001 & 1\,976 \\
 \bottomrule
 \end{tabular}
-\caption{Comparación de los dos backends de segmentación sobre la misma secuencia.}
+\caption{Comparación de los tres modelos de segmentación sobre la misma secuencia (bag al 5\,\% de velocidad). SAM~3 solo dispone de clases para sus diez conceptos.}
 \label{tab:backends}
 \end{table}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth]{figuras/segformer_vs_yolo.pdf}
-\caption{Mapa semántico obtenido con (a) SegFormer y (b) YOLO11-seg. YOLO solo etiqueta objetos discretos de COCO (vehículos), y deja sin etiqueta la estructura de la escena.}
-\label{fig:yolo}
+\includegraphics[width=\textwidth]{figuras/comparativa_modelos.png}
+\caption{Mapa semántico obtenido con cada modelo sobre la misma secuencia. YOLO11-seg solo etiqueta objetos discretos; SAM~3 separa con nitidez los parterres de césped, los caminos que los cruzan y las fachadas.}
+\label{fig:modelos}
 \end{figure*}
 
 \begin{figure}[t]
@@ -454,11 +489,17 @@ Barridos integrados   & 2\,535 & 1\,493 \\
 \label{fig:clases}
 \end{figure}
 
-La conclusión es que, para un mapa semántico de la escena completa como el que pide este proyecto, es imprescindible la segmentación semántica densa. La detección de objetos resulta útil como complemento para refinar instancias concretas.
+\paragraph{YOLO11-seg.} Solo etiqueta el 0,7\,\% del mapa, porque las clases de escena (edificio, vegetación, calzada) no existen en COCO. Detecta los mismos coches que los otros dos modelos, con más voxels por sus máscaras de instancia, pero también produce un falso positivo de clase \emph{train} de unos 2\,600 voxels a lo largo de una fachada. Confirma que, para un mapa semántico de la escena completa, la detección de objetos no basta.
+
+\paragraph{SegFormer frente a SAM~3.} Los dos producen mapas completos, pero de calidad distinta. SAM~3 obtiene el mapa más limpio: los parterres de césped, los caminos que los cruzan y las fachadas aparecen como regiones nítidas y homogéneas, con una confianza media del 98,4\,\% y más voxels de señal (125 frente a 29). Además, como su vocabulario se limita a conceptos presentes en la escena, no aparecen clases ajenas como \emph{train}; esto es una consecuencia del diseño de los conceptos, no un acierto del modelo. SegFormer, en cambio, mezcla \emph{acera} y \emph{calzada} sobre el césped y deja falsos \emph{train}. La diferencia se explica por el diseño de cada modelo: SegFormer debe asignar una de sus 19 clases a cada píxel, aunque dude, mientras que SAM~3 solo etiqueta los píxeles en los que un concepto supera el umbral de confianza y deja el resto sin etiqueta (3,8\,\% del mapa). La Figura~\ref{fig:clases} muestra la distribución de clases de los tres modelos.
+
+\paragraph{Coste computacional.} La calidad de SAM~3 tiene un coste elevado: unos 1,9\,s por imagen (0,54\,img/s), unas 17 veces más que SegFormer en las mismas condiciones, porque ejecuta el decodificador una vez por concepto. Incluso con el bag al 5\,\% de velocidad, que exige 1,5\,img/s para las tres cámaras a 10\,Hz, SAM~3 solo procesa un tercio de las imágenes y se integra el 66\,\% de los barridos. En tiempo real necesitaría ser unas 55 veces más rápido, mientras que SegFormer mantiene 19,5\,img/s a velocidad real (Tabla~\ref{tab:tiempos}).
+
+Los resultados sugieren un reparto natural: SegFormer para mapas semánticos en línea y en tiempo real, y SAM~3 para mapas de mayor calidad construidos fuera de línea o para refinar a posteriori las regiones dudosas.
 
 \subsection{Rendimiento computacional}
 
-La Tabla~\ref{tab:tiempos} recoge los tiempos medios por nodo. Todos los componentes trabajan por debajo del periodo del LiDAR (100\,ms), y el sistema integra el 84\,\% de los barridos de la secuencia reproducida en tiempo real. El resto se descarta cuando el proyector se retrasa respecto a la segmentación, lo que no afecta a la calidad del mapa debido al gran solapamiento entre barridos consecutivos.
+La Tabla~\ref{tab:tiempos} recoge los tiempos medios por nodo. Todos los componentes trabajan por debajo del periodo del LiDAR (100\,ms), y el sistema integra el 84\,\% de los barridos de la secuencia reproducida en tiempo real. El resto se descarta cuando el proyector se retrasa respecto a la segmentación, lo que no afecta a la calidad del mapa debido al gran solapamiento entre barridos consecutivos. De los tres modelos, solo SegFormer y YOLO11-seg funcionan a velocidad real; SAM~3 queda fuera del tiempo real.
 
 \begin{table}[t]
 \centering
@@ -505,7 +546,7 @@ Proyector (ms/barrido)    & 28 & 67--72 \\
   \item \textbf{Evaluación semántica indirecta.} El OSD no contiene anotaciones semánticas, por lo que la calidad semántica se evalúa con indicadores internos (confianza, consistencia), inspección cualitativa y comparación entre modelos, no con mIoU.
   \item \textbf{Oclusiones.} Al proyectar no se comprueba la visibilidad. Un punto ocluido para la cámara puede recibir la etiqueta del objeto que lo tapa; la separación de solo unos 10\,cm entre LiDAR y cámaras y la votación multivista limitan este efecto.
   \item \textbf{Movimiento durante el barrido.} Se proyecta la nube sin compensar el movimiento durante los 100\,ms del barrido ni el desfase de hasta 80\,ms con la imagen; a velocidad de marcha (unos 1\,m/s) esto supone un error de pocos centímetros, inferior al tamaño del voxel.
-  \item \textbf{Vocabulario cerrado.} Las clases están limitadas a las 19 de Cityscapes.
+  \item \textbf{Vocabulario frente a velocidad.} SegFormer está limitado a las 19 clases de Cityscapes. SAM~3 admite cualquier concepto descrito con texto, pero no funciona en tiempo real y su vocabulario depende de los conceptos elegidos a mano.
 \end{itemize}
 
 %==========================================================
@@ -514,12 +555,12 @@ Proyector (ms/barrido)    & 28 & 67--72 \\
 
 Se ha desarrollado un sistema completo en ROS~2 que interpreta semánticamente un entorno urbano combinando odometría LiDAR-inercial y segmentación de imagen con modelos preentrenados. El sistema proyecta las etiquetas de tres cámaras ojo de pez sobre el LiDAR con el modelo equidistante calibrado, y las fusiona en un mapa voxelizado mediante una votación con justificación bayesiana. Todo funciona en tiempo real y se reproduce con un único comando sobre el contenedor Docker de la asignatura.
 
-Sobre la secuencia Keble College~01 del OSD, la odometría alcanza un ATE de 11,2\,cm en 289\,m, y el mapa semántico resultante queda etiquetado en su totalidad con una confianza media del 95,5\,\%. Su estructura es coherente con la escena real. La comparación con YOLO11-seg muestra que la detección de objetos no basta para un mapa semántico de la escena (0,6\,\% de cobertura) y justifica la segmentación densa.
+Sobre la secuencia Keble College~01 del OSD, la odometría alcanza un ATE de 11,2\,cm en 289\,m, y el mapa semántico resultante queda etiquetado en su totalidad con una confianza media del 95,5\,\%. Su estructura es coherente con la escena real. La comparación de modelos muestra que la detección de objetos (YOLO11-seg) no basta para un mapa semántico de la escena (0,7\,\% de cobertura), y que SAM~3, guiado por texto, produce el mapa más limpio (98,4\,\% de confianza media) a costa de ser unas 17 veces más lento que SegFormer. SegFormer ofrece el mejor equilibrio para el funcionamiento en tiempo real.
 
 Como trabajo futuro se proponen las siguientes líneas:
 \begin{itemize}[noitemsep]
-  \item \textbf{Modelos de vocabulario abierto.} Integrar SAM~3~\cite{carion2025sam3} como backend, para segmentar a partir de texto (<<ventana>>, <<puerta>>, <<banco>>) sin limitarse a Cityscapes.
-  \item \textbf{Fusión de backends.} Usar SegFormer para la escena y YOLO o SAM para refinar instancias de objetos.
+  \item \textbf{Acelerar SAM~3.} Procesar los diez conceptos y las tres cámaras en un único paso de la red, reducir la resolución de entrada u optimizar el modelo (por ejemplo, con TensorRT), y ampliar los conceptos a elementos como <<ventana>>, <<puerta>> o <<banco>>.
+  \item \textbf{Fusión de backends.} Construir el mapa en tiempo real con SegFormer y refinar después con SAM~3 las regiones de baja confianza.
   \item \textbf{Evaluación geométrica y semántica.} Medir la precisión y completitud del mapa frente al modelo del escáner láser terrestre del OSD, y anotar un subconjunto de imágenes para obtener el mIoU.
   \item \textbf{Mejoras del pipeline.} Gestionar oclusiones con un z-buffer por cámara, compensar el movimiento durante el barrido, alinear el mapa con la gravedad desde el inicio y añadir cierre de bucle para recorridos largos.
 \end{itemize}
