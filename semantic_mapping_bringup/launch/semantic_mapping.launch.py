@@ -40,9 +40,11 @@ def generate_launch_description():
     args = [
         DeclareLaunchArgument('bag_path', default_value='/data/bag'),
         DeclareLaunchArgument('mode', default_value='semantic', choices=['semantic', 'color']),
-        DeclareLaunchArgument('backend', default_value='segformer', choices=['segformer', 'yolo']),
+        DeclareLaunchArgument('backend', default_value='segformer', choices=['segformer', 'yolo', 'sam3']),
         DeclareLaunchArgument('model', default_value=''),
         DeclareLaunchArgument('rate', default_value='1.0', description='Velocidad de reproducción del bag'),
+        DeclareLaunchArgument('duration', default_value='-1.0',
+                              description='Segundos del bag que se reproducen (-1: completo)'),
         DeclareLaunchArgument('start_delay', default_value='15.0',
                               description='s de espera antes de reproducir el bag (carga del modelo)'),
         DeclareLaunchArgument('rviz', default_value='true'),
@@ -70,7 +72,8 @@ def generate_launch_description():
         package='semantic_mapping', executable='segmentation_node', name='segmentation_node',
         output='screen', condition=IfCondition(semantic),
         parameters=[params, sim, {'backend': LaunchConfiguration('backend'),
-                                  'model': LaunchConfiguration('model')}])
+                                  'model': LaunchConfiguration('model'),
+                                  'output_dir': LaunchConfiguration('output_dir')}])
 
     projector = Node(
         package='semantic_mapping', executable='cloud_projector', name='cloud_projector',
@@ -90,7 +93,8 @@ def generate_launch_description():
 
     bag_play = ExecuteProcess(
         cmd=['ros2', 'bag', 'play', bag, '--clock', '-r', LaunchConfiguration('rate'),
-             '--read-ahead-queue-size', '5000'],
+             '--read-ahead-queue-size', '5000',
+             '--playback-duration', LaunchConfiguration('duration')],
         output='screen')
 
     # Al terminar el bag se deja 5 s para vaciar colas y se cierra todo

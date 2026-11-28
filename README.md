@@ -14,13 +14,13 @@ Robótica Inteligente — Práctica II, Opción 4 (Universidad de Alicante, 2026
                         │                       │                                     ▼
                         ▼                       ▼                              semantic_mapper
               segmentation_node ──labels──► cloud_projector ──/semantic_mapping/cloud──►  (voxels + votos)
-              (SegFormer / YOLO)             (LiDAR → píxel)                         │
+              (SegFormer / YOLO / SAM 3)             (LiDAR → píxel)                         │
                                                                      /semantic_mapping/map, *.ply
 ```
 
 | Nodo | Qué hace |
 |---|---|
-| `segmentation_node` | Segmenta las 3 cámaras (SegFormer-Cityscapes o YOLO11-seg) y publica `/semantic_mapping/camX/labels` (mono8) y `labels_viz`. |
+| `segmentation_node` | Segmenta las 3 cámaras (SegFormer-Cityscapes, YOLO11-seg o SAM 3) y publica `/semantic_mapping/camX/labels` (mono8) y `labels_viz`. |
 | `cloud_projector` | Transforma cada scan al frame de cada cámara con `T_cam_lidar`, proyecta con la K y el modelo ojo de pez equidistante y asigna a cada punto color y etiqueta. Si un punto lo ven dos cámaras, se queda con la de menor ángulo al eje óptico. |
 | `semantic_mapper` | Lleva cada nube etiquetada al frame `odom` con la pose de rko_lio y la fusiona en un mapa voxelizado (0,15 m) con votación por clase (equivale a la actualización bayesiana con un modelo de sensor simétrico). Descarta cielo y personas. Servicio `~/save`. |
 
@@ -50,6 +50,35 @@ Al terminar el bag el sistema se cierra solo y deja en `./output`:
 | `rgb_map.ply` | Mismo mapa con el color real de las imágenes |
 | `trajectory.csv` | Trayectoria de rko_lio |
 | `stats.json` | Voxels por clase, % etiquetado, confianza media, tiempos |
+
+## Experimento con SAM 3
+
+Mantén el repositorio y el rosbag como carpetas hermanas dentro de `~/ros2_ws`.
+El lanzador monta en modo de solo lectura la caché de SAM 3 de la prueba 2D
+(`~/ros2_ws/.cache_sam3`; cambia la ruta con `SAM3_CACHE_DIR` si hace falta).
+Para SAM 3 se construye una imagen con Transformers 5.0 y PyTorch CUDA 12.8.
+
+```bash
+bash run.sh backend:=sam3 rviz:=false start_delay:=45 duration:=30 \
+    output_dir:=/home/developer/output/sam3_prueba
+```
+
+`duration` indica los segundos de la grabación que se reproducen. Omítelo para
+el rosbag completo. En la comparativa utiliza la misma grabación y la misma
+velocidad para los tres modelos. Guarda cada ejecución en una carpeta de
+salida distinta. `segmentation_stats.json` recoge el tiempo de procesamiento
+del nodo, y `stats.json` recoge los datos del mapa.
+
+Tras las tres ejecuciones, instala Matplotlib en tu entorno de Python y usa:
+
+```bash
+python tools/comparar_mapas.py --segformer output/segformer --yolo output/yolo \
+    --sam3 output/sam3
+```
+
+Si dispones de la trayectoria de referencia de esa grabación, indica
+`--gt /ruta/a/hba-tum.txt` para usar el marco de referencia de la figura
+original. Las clases de SAM 3 y sus prompts se definen en `Sam3Segmenter.PROMPTS`.
 
 ## Utilidades sin ROS
 

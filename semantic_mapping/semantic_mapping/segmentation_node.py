@@ -12,6 +12,8 @@ esa resolución (cloud_projector las reescala a la de la calibración).
 """
 import threading
 import time
+import json 
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -40,8 +42,10 @@ class SegmentationNode(Node):
         self.declare_parameter('scale', 1.0)           # escala extra (solo segformer)
         self.declare_parameter('max_rate_hz', 10.0)    # por cámara; el LiDAR va a 10 Hz
         self.declare_parameter('publish_viz', True)
+        self.declare_parameter('output_dir', '')
 
         p = lambda n: self.get_parameter(n).value  # noqa: E731
+        self.output_dir = p('output_dir')
         backend = p('backend')
         kw = {'device': p('device')}
         if p('model'):
@@ -113,6 +117,19 @@ class SegmentationNode(Node):
                 f'{self.n} imágenes en {self.n_batches} lotes | '
                 f'{1000 * self.t_acc / self.n_batches:.1f} ms/lote | '
                 f'{self.n / max(self.t_acc, 1e-9):.1f} img/s de GPU')
+            
+    def save_stats(self):
+        if not self.output_dir:
+            return
+        destino = Path(self.output_dir)
+        destino.mkdir(parents=True, exist_ok=True)
+        stats = {
+            'images': self.n,
+            'batches': self.n_batches,
+            'processing_seconds': self.t_acc,
+            'images_per_second_processing': self.n / self.t_acc if self.t_acc else 0.0,
+        }
+        (destino / 'segmentation_stats.json').write_text(json.dumps(stats, indent=2) + '\n')
 
 
 def main(args=None):
@@ -125,6 +142,10 @@ def main(args=None):
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
-        node.destroy_node()
+        ex.shutdown()
+        try:
+            node.save_stats()
+        finally:
+            node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

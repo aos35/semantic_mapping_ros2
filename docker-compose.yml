@@ -3,7 +3,8 @@ services:
     build:
       context: docker
       dockerfile: Dockerfile
-    image: ri-semantic-mapping
+      target: ${MAPPING_BUILD_TARGET:-baseline}
+    image: ${MAPPING_IMAGE:-ri-semantic-mapping}
     network_mode: host
     ipc: host
     environment:
@@ -20,6 +21,12 @@ services:
       - .:/home/developer/ros2_ws/src/semantic_mapping_ros2:ro
       - ${BAG_DIR:-../1710255615_2024-03-12-15-00-16}:/data/bag:ro
       - ./output:/home/developer/output
+      - type: bind
+        source: ${SAM3_CACHE_DIR:-./docker}
+        target: /data/sam3_cache
+        read_only: true
+        bind:
+          create_host_path: false
       - /tmp/.X11-unix:/tmp/.X11-unix
       - /mnt/wslg:/mnt/wslg          # WSLg (Windows); en Linux nativo se ignora
     deploy:
