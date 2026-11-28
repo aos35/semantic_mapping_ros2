@@ -1,0 +1,4 @@
+﻿Modelo,Vóxeles totales,Vóxeles etiquetados (%),Clases presentes,Vóxeles de coche,Vóxeles de clase tren,Imágenes procesadas,Imágenes/s de procesamiento,Barridos integrados
+SegFormer-B2,3009062,100.00,15,9018,776,5998,8.91,3003
+YOLO11-seg,3032088,0.67,6,16135,2608,5987,8.50,3001
+SAM 3,2510319,96.20,8,7487,0,3241,0.54,1976

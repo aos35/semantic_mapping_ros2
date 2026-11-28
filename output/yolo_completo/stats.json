@@ -1,0 +1,18 @@
+{
+  "scans_integrated": 3001,
+  "scans_without_tf": 1,
+  "voxels": 3032088,
+  "voxel_size": 0.15,
+  "labeled_ratio": 0.006679225668911984,
+  "mean_confidence_labeled": 0.9748660922050476,
+  "mapper_ms_per_scan": 50.685329730097415,
+  "voxels_per_class": {
+    "traffic light": 11,
+    "car": 16135,
+    "truck": 1119,
+    "bus": 285,
+    "train": 2608,
+    "bicycle": 94,
+    "unlabeled": 3011836
+  }
+}

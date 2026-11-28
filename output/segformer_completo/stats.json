@@ -1,0 +1,26 @@
+{
+  "scans_integrated": 3003,
+  "scans_without_tf": 2,
+  "voxels": 3009062,
+  "voxel_size": 0.15,
+  "labeled_ratio": 1.0,
+  "mean_confidence_labeled": 0.954658567905426,
+  "mapper_ms_per_scan": 56.71426291708841,
+  "voxels_per_class": {
+    "road": 354772,
+    "sidewalk": 29054,
+    "building": 2110476,
+    "wall": 180,
+    "fence": 2584,
+    "pole": 98,
+    "traffic light": 3,
+    "traffic sign": 29,
+    "vegetation": 94791,
+    "terrain": 407081,
+    "car": 9018,
+    "truck": 41,
+    "train": 776,
+    "motorcycle": 127,
+    "bicycle": 32
+  }
+}
