@@ -121,6 +121,7 @@ def main():
     fig.tight_layout(rect=(0, 0.18, 1, 1))
     args.out.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out / 'comparativa_mapas.pdf', dpi=250)
+    fig.savefig(args.out / 'comparativa_mapas.png', dpi=300, bbox_inches='tight')
     plt.close(fig)
     with (args.out / 'comparativa_metricas.csv').open('w', newline='', encoding='utf-8-sig') as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
