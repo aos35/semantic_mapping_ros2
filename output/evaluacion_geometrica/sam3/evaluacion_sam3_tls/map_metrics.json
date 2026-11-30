@@ -1,0 +1,66 @@
+{
+  "map": "output/sam3_completo/semantic_map.ply",
+  "reference": "../ground_truth/merged-cloud-10cm-normals.pcd",
+  "scope": "full_reference",
+  "roi": null,
+  "map_points": 2510319,
+  "reference_points": 1965774,
+  "alignment": {
+    "rotation": [
+      [
+        0.8268994449115482,
+        -0.5596035662952911,
+        0.05550816691770071
+      ],
+      [
+        0.553218526815069,
+        0.8272155510433568,
+        0.0983040879139807
+      ],
+      [
+        -0.10092853706230201,
+        -0.05057944940019087,
+        0.9936071405262932
+      ]
+    ],
+    "translation_m": [
+      -37.6415126290903,
+      7.14935850635808,
+      -3.505968999051891
+    ],
+    "matched_poses": 5009,
+    "ate_rmse_cm": 8.769614434830594
+  },
+  "accuracy": {
+    "mean_cm": 30.213744255426846,
+    "median_cm": 20.320375224282532,
+    "rmse_cm": 47.368076364816616,
+    "p95_cm": 86.42260594680515
+  },
+  "completeness": {
+    "mean_cm": 909.3213258892183,
+    "median_cm": 15.019337681240858,
+    "rmse_cm": 1900.0118684713407,
+    "p95_cm": 3967.2853986691434
+  },
+  "threshold_metrics": [
+    {
+      "threshold_cm": 10,
+      "precision_pct": 23.414952442299168,
+      "recall_pct": 42.539223735790586,
+      "f_score_pct": 30.20442247709414
+    },
+    {
+      "threshold_cm": 20,
+      "precision_pct": 49.324408571181586,
+      "recall_pct": 51.97601555417866,
+      "f_score_pct": 50.61550826132398
+    },
+    {
+      "threshold_cm": 30,
+      "precision_pct": 66.52309925551295,
+      "recall_pct": 54.203687707742596,
+      "f_score_pct": 59.73483413410894
+    }
+  ]
+}

@@ -80,6 +80,76 @@ Si dispones de la trayectoria de referencia de esa grabación, indica
 `--gt /ruta/a/hba-tum.txt` para usar el marco de referencia de la figura
 original. Las clases de SAM 3 y sus prompts se definen en `Sam3Segmenter.PROMPTS`.
 
+
+## Evaluación geométrica del mapa
+
+Se evalúa la geometría de los mapas reconstruidos frente al modelo de
+referencia obtenido mediante escaneo láser terrestre (TLS) del Oxford
+Spires Dataset, correspondiente a la secuencia `2024-03-12-keble-college-02`.
+
+### Datos de referencia
+
+Descargar del Oxford Spires Dataset:
+
+- `gt-tum.txt`: trayectoria de referencia de Keble College 02.
+- `merged-cloud-10cm-normals.pcd`: mapa TLS de Keble College.
+
+Guardar ambos archivos en `../ground_truth/`, fuera del repositorio.
+La ruta puede modificarse mediante la variable de entorno `GT_DIR`.
+
+### Dependencias
+
+La evaluación se realiza offline, sin necesidad de ejecutar ROS 2 ni
+los modelos de segmentación.
+
+```bash
+conda create -n map_eval python=3.11 -y
+conda activate map_eval
+pip install numpy scipy matplotlib open3d
+```
+
+### Ejecución
+
+Los mapas `semantic_map.ply` y sus correspondientes trayectorias
+`trajectory.csv` deben estar disponibles en:
+
+- `output/segformer_completo/`
+- `output/yolo_completo/`
+- `output/sam3_completo/`
+
+Para reproducir la evaluación de los tres modelos:
+
+```bash
+bash evaluate.sh
+```
+
+Se aplica la calibración extrínseca base-LiDAR a la trayectoria de
+referencia y se calcula la transformación rígida mediante Umeyama
+para expresar los mapas en el sistema de coordenadas del TLS.
+
+Mediante búsquedas de vecinos próximos (KD-tree) se calculan las
+métricas Accuracy, Completeness, Precision, Recall y F-score para
+umbrales de 10, 20 y 30 cm.
+
+Se realizan dos evaluaciones: frente al TLS completo y dentro de
+una región de interés (ROI) común a los tres modelos, delimitada
+por X = [-105, 5], Y = [-95, 25] y Z = [-15, 40] metros.
+
+Los resultados se guardan en `output/evaluacion_geometrica/`:
+
+| Fichero | Contenido |
+|---|---|
+| `ate_gt.json` | Evaluación de trayectoria frente al GT corregido |
+| `map_metrics.json` | Métricas geométricas y transformación aplicada |
+| `map_metrics.csv` | Precision, Recall y F-score por umbral |
+| `map_error.png` | Distribución espacial del error de precisión |
+| `completeness_error.png` | Distribución espacial del error de completitud |
+| `map_error.ply` | Nube de puntos coloreada según el error geométrico |
+
+Los archivos PLY generados no se incluyen en el repositorio debido
+a su tamaño.
+
+
 ## Utilidades sin ROS
 
 ```bash
@@ -107,4 +177,7 @@ semantic_mapping_bringup/    launch, params.yaml, calibración, config rko_lio, 
 docker/                      Dockerfile.base (curso), Dockerfile (proyecto), entrypoint
 tools/                       herramientas offline
 docs/memoria/                LaTeX de la memoria
+output/evaluacion_geometrica/ resultados y figuras de evaluación geométrica
+evaluate.sh                   lanzador de la evaluación geométrica offline
+
 ```
