@@ -85,6 +85,25 @@ carpeta_de_trabajo/
 
 Si el bag está en otro sitio, indica su ruta con `BAG_DIR=/ruta/al/bag`.
 
+### En Windows (WSL2 + Docker Desktop)
+
+- Abre **Docker Desktop** y espera a que indique *Engine running*. En
+  *Settings → Resources → WSL integration*, activa tu distribución de Ubuntu.
+- Ejecuta todos los comandos desde la **terminal de WSL (Ubuntu)**, no desde
+  PowerShell: los scripts son de bash.
+- **Copia el bag al sistema de ficheros de WSL.** Leerlo desde el disco de
+  Windows (`/mnt/c/...`) es demasiado lento, y el bag se reproduce con retraso
+  (aviso *Message queue starved*):
+
+  ```bash
+  mkdir -p ~/datos
+  cp -r /mnt/c/ruta/al/1710255615_2024-03-12-15-00-16 ~/datos/
+  BAG_DIR=~/datos/1710255615_2024-03-12-15-00-16 ./run.sh
+  ```
+
+- En un portátil, conéctalo a la corriente y ponlo en modo de máximo
+  rendimiento: la velocidad de la GPU decide cuántos barridos se integran.
+
 ---
 
 ## Ejecución con un único comando
@@ -104,6 +123,8 @@ cd semantic_mapping_ros2
 3. A los 15 s (lo que tarda en cargar el modelo) empieza a reproducir el bag en
    tiempo real.
 4. Cuando el bag termina (unos 5 minutos), guarda los resultados y se cierra solo.
+
+Para una prueba rápida antes de la ejecución completa: `./run.sh duration:=30`.
 
 Cualquier argumento se pasa al *launch*:
 
@@ -133,6 +154,18 @@ segmentación de las cámaras izquierda, frontal y derecha.
 | `segmentation_stats.json` | Imágenes segmentadas y velocidad del modelo (solo en modo semántico) |
 
 Los `.ply` se pueden abrir con CloudCompare o MeshLab.
+
+**Cómo saber si la ejecución ha ido bien.** Con SegFormer en tiempo real, en
+`stats.json` deberías ver valores parecidos a estos (dos ejecuciones nuestras):
+
+| Campo | Valor esperado |
+|---|---|
+| `labeled_ratio` | 1.0 |
+| `mean_confidence_labeled` | ≈ 0,955 |
+| `voxels` | 2,6–2,8 M |
+| `scans_integrated` | 2 150–2 550 de 3 007 (depende de la velocidad de la GPU) |
+
+El error de la trayectoria frente a `hba-tum.txt` debe salir en torno a 11–12 cm (ver *Evaluación*).
 
 ### SAM 3
 
@@ -278,6 +311,10 @@ python3 -m pytest semantic_mapping/test
 | Síntoma | Causa y solución |
 |---|---|
 | `No encuentro el bag en …` | El bag no está junto al repositorio. Usa `BAG_DIR=/ruta/al/bag ./run.sh` |
+| `The command 'docker' could not be found in this WSL 2 distro` | Docker Desktop está cerrado o sin integración con WSL. Ábrelo y activa la integración (ver *En Windows*) |
+| `Message queue starved` en bucle | El bag se lee demasiado lento, normalmente porque está en `/mnt/c`. Cópialo al disco de WSL (ver *En Windows*) |
+| Se integran menos barridos de lo esperado (`scans_integrated` en `stats.json`) | La segmentación no llega a 30 img/s. Es normal que no se integren todos (en nuestro equipo, entre el 72 % y el 84 %); el mapa sale completo igualmente. Para integrar más: portátil enchufado y en máximo rendimiento, o `rate:=0.5` |
+| `process has died … exit code -11` de `online_node` o `rviz2` al terminar | Fallo de rko_lio y RViz al recibir la señal de cierre, cuando ya han terminado su trabajo. No afecta: el mapa se guarda justo después (*voxels guardados en …*) |
 | `could not select device driver "nvidia"` | Docker no ve la GPU. Instala `nvidia-container-toolkit` (Linux) o activa WSL2 en Docker Desktop (Windows) |
 | `no kernel image is available` / `sm_120` | GPU demasiado nueva para el PyTorch instalado. La imagen ya usa PyTorch 2.7.1 + CUDA 12.8; actualiza el driver |
 | RViz no se abre | Falta el servidor gráfico. En Linux ejecuta `xhost +local:` (run.sh lo intenta); si no, usa `rviz:=false` |
