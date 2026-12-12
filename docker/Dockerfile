@@ -31,3 +31,12 @@ USER root
 RUN pip3 install --no-cache-dir --break-system-packages \
     'transformers==5.0.0' 'numpy<2'
 USER developer
+
+# Evaluación geométrica fuera de línea (evaluate.sh): añade Open3D para leer el
+# modelo TLS (.pcd) y escribir nubes con el error. SciPy ya viene con Ultralytics.
+FROM baseline AS eval
+USER root
+# --ignore-installed: algunas dependencias de Open3D (p. ej. blinker) vienen de apt
+RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed \
+        'numpy<2' 'open3d==0.19.0'
+USER developer

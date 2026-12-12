@@ -11,6 +11,7 @@ construir nada a mano: `run.sh` lo hace la primera vez.
 | `ri-jazzy-base` | `Dockerfile.base` | Copia literal del Dockerfile de la asignatura: Ubuntu 24.04, ROS 2 Jazzy y rko_lio. No se modifica |
 | `ri-semantic-mapping` | `Dockerfile`, etapa `baseline` | Lo anterior más PyTorch 2.7.1 (CUDA 12.8), Transformers, Ultralytics y los pesos de SegFormer-B2 y YOLO11m-seg ya descargados, para que el experimento no necesite red |
 | `ri-semantic-mapping-sam3` | `Dockerfile`, etapa `sam3` | Igual, pero con Transformers 5.0, que es la primera versión con SAM 3. Solo se construye con `backend:=sam3` |
+| `ri-semantic-mapping-eval` | `Dockerfile`, etapa `eval` | La imagen del proyecto más Open3D, para la evaluación geométrica. Solo se construye con `evaluate.sh` |
 
 Los pesos de SAM 3 son de acceso restringido y no se meten en la imagen. Se
 montan en solo lectura desde la caché que indique `SAM3_CACHE_DIR` (ver el
@@ -21,7 +22,7 @@ README principal).
 | Fichero | Para qué |
 |---|---|
 | `Dockerfile.base` | Imagen de la asignatura, sin cambios |
-| `Dockerfile` | Capa del proyecto (etapas `baseline` y `sam3`) |
+| `Dockerfile` | Capa del proyecto (etapas `baseline`, `sam3` y `eval`) |
 | `requirements.txt` | Dependencias de Python con versiones fijadas (ver abajo) |
 | `entrypoint.sh` | Compila los dos paquetes con `colcon` al arrancar y ejecuta el comando recibido. Con `SKIP_BUILD=1` no compila |
 | `fastdds_shm.xml` | Perfil de Fast DDS con memoria compartida (ver abajo) |

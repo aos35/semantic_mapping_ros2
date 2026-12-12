@@ -1,7 +1,14 @@
 # tools
 
-Scripts fuera de línea: no necesitan ROS ni el contenedor. Se ejecutan desde la
-raíz del repositorio.
+Scripts fuera de línea, sin ROS. Los lanzadores de la raíz los ejecutan dentro
+del contenedor:
+
+- `run_comparativa.sh` usa `eval_trajectory.py` y `comparar_mapas.py`.
+- `evaluate.sh` usa `convert_gt_to_lidar.py`, `eval_trajectory.py` y
+  `eval_map.py`, a través de `evaluar_mapas.sh`.
+
+También se pueden lanzar a mano, desde la raíz del repositorio, para analizar
+una ejecución concreta.
 
 | Script | Para qué sirve | Dependencias |
 |---|---|---|
@@ -10,15 +17,22 @@ raíz del repositorio.
 | `convert_gt_to_lidar.py` | Pasar la trayectoria oficial del OSD del sistema `base` al del LiDAR | numpy, scipy |
 | `eval_map.py` | Precisión geométrica de un mapa frente al modelo TLS | numpy, scipy, matplotlib, open3d |
 | `comparar_mapas.py` | Figura y tabla comparativa de los tres modelos | numpy, matplotlib |
+| `evaluar_mapas.sh` | Parte de `evaluate.sh` que se ejecuta dentro del contenedor. No se lanza a mano | — |
 
-Instalación de todas las dependencias en el equipo:
+Para lanzarlos a mano dentro del contenedor, con todas las dependencias ya instaladas:
 
 ```bash
-pip install numpy scipy matplotlib opencv-python open3d
+MAPPING_BUILD_TARGET=eval MAPPING_IMAGE=ri-semantic-mapping-eval \
+  SKIP_BUILD=1 docker compose run --rm --entrypoint bash semantic_mapping
+cd ~/ros2_ws/src/semantic_mapping_ros2     # el repositorio (solo lectura)
+python3 tools/eval_trajectory.py --est ~/output/segformer_completo/trajectory.csv --gt ...
 ```
 
-`run_comparativa.sh` ejecuta `eval_trajectory.py` y `comparar_mapas.py` dentro
-del contenedor, así que para la comparativa no hace falta instalar nada.
+Dentro del contenedor, `output/` está en `~/output`. Para usar ficheros de
+`../ground_truth/`, añade `-v "$(realpath ../ground_truth)":/data/ground_truth:ro`
+a `docker compose run`.
+
+O en el equipo, si se prefiere: `pip install numpy scipy matplotlib opencv-python open3d`.
 
 ---
 
@@ -100,8 +114,9 @@ python3 tools/eval_map.py --map output/segformer_completo/semantic_map.ply \
 Genera `map_metrics.json`, `map_metrics.csv`, `map_error.png`,
 `completeness_error.png` y `map_error.ply`.
 
-`evaluate.sh`, en la raíz del repositorio, ejecuta la conversión y las dos
-evaluaciones (TLS completo y región del patio) para los tres modelos.
+`evaluate.sh`, en la raíz del repositorio, ejecuta dentro del contenedor la
+conversión y las dos evaluaciones (TLS completo y región del patio) para los
+tres modelos.
 
 ## `comparar_mapas.py`: comparativa de modelos
 

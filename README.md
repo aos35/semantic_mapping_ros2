@@ -184,25 +184,24 @@ modelo y otra `comparativa/` con la figura y la tabla.
 
 ## Evaluación
 
-Hay dos evaluaciones, las dos fuera de línea (sin ROS):
+Las dos evaluaciones se ejecutan también dentro de Docker, después de las
+ejecuciones y sin ROS.
 
-**1. Odometría (ATE).** Compara `trajectory.csv` con una trayectoria de
-referencia del OSD alineando con Umeyama en SE(3):
-
-```bash
-python3 tools/eval_trajectory.py --est output/trajectory.csv \
-    --gt ../ground_truth/hba-tum.txt --out output/ate.png
-```
+**1. Odometría (ATE).** `run_comparativa.sh` ya calcula el ATE de cada modelo
+frente a `hba-tum.txt` y lo guarda en `ate.json`, junto a cada ejecución.
 
 **2. Geometría del mapa frente al escáner láser (TLS).** Compara cada mapa con
 el modelo TLS de Keble College y calcula precisión, completitud, *precision*,
 *recall* y F-score a 10, 20 y 30 cm, frente al TLS completo y dentro de una
-región que contiene el patio:
+región que contiene el patio. También calcula el ATE frente a la referencia oficial:
 
 ```bash
-pip install numpy scipy matplotlib open3d     # en el equipo, fuera de Docker
-bash evaluate.sh
+bash evaluate.sh                         # los tres modelos
+MODELS="segformer" bash evaluate.sh      # solo uno
 ```
+
+La primera vez construye una variante de la imagen con Open3D
+(`ri-semantic-mapping-eval`). No hace falta instalar nada en el equipo.
 
 Necesita, en `../ground_truth/` (o en la carpeta que indique `GT_DIR`):
 
@@ -212,8 +211,10 @@ Necesita, en `../ground_truth/` (o en la carpeta que indique `GT_DIR`):
 | `hba-tum.txt` | Misma carpeta (solo para `eval_trajectory.py` y la comparativa) |
 | `merged-cloud-10cm-normals.pcd` | Modelo TLS de Keble College |
 
-y los mapas en `output/segformer_completo/`, `output/yolo_completo/` y
-`output/sam3_completo/`. La explicación de cada herramienta está en
+y los mapas (`semantic_map.ply` y `trajectory.csv`) en
+`output/segformer_completo/`, `output/yolo_completo/` y
+`output/sam3_completo/`, que genera `run_comparativa.sh` (hay que renombrar sus
+carpetas o copiar los ficheros ahí). La explicación de cada herramienta está en
 [`tools/README.md`](tools/README.md).
 
 ---
@@ -254,7 +255,7 @@ anotaciones semánticas.
 semantic_mapping_ros2/
 ├── run.sh                      lanzador principal (un único comando)
 ├── run_comparativa.sh          ejecuta y compara los tres modelos
-├── evaluate.sh                 evaluación geométrica frente al TLS
+├── evaluate.sh                 evaluación geométrica frente al TLS (en Docker)
 ├── docker-compose.yml          contenedor con GPU, bag y output montados
 ├── docker/                     imágenes Docker y perfil de Fast DDS        → docker/README.md
 ├── semantic_mapping/           paquete ROS 2: los tres nodos y la lógica   → semantic_mapping/README.md
