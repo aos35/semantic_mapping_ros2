@@ -21,3 +21,5 @@ __pycache__/
 *.synctex.gz
 
 output_*/
+# Memoria (se entrega aparte)
+docs/
